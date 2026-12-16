@@ -1,0 +1,124 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@shareable"])
+
+"Point in time, UTC, ISO 8601 with milliseconds."
+scalar DateTime
+
+"One of the platform's two APIs: the admin API (private data, behind the login) or the public API."
+enum SchemaVariant {
+  ADMIN
+  PUBLIC
+}
+
+"""
+How much a change can hurt a client: BREAKING breaks a client that uses what changed; DANGEROUS may
+change what a client gets (a new enum value, a new optional argument); SAFE is an addition.
+"""
+enum SchemaChangeLevel {
+  BREAKING
+  DANGEROUS
+  SAFE
+}
+
+"One change from the live API to a candidate."
+type SchemaChange {
+  variant: SchemaVariant!
+  level: SchemaChangeLevel!
+  "What kind of change, for example FIELD_REMOVED, FIELD_ADDED or API_REMOVED."
+  kind: String!
+  "The change in words, for example `Query.files was removed.`"
+  message: String!
+}
+
+"A service's subgraph schema, as the service serves it."
+type SubgraphSchema {
+  service: String!
+  sdl: String!
+}
+
+"A published version of one API: what went live, and what changed from the version before."
+type SchemaVersion {
+  id: ID!
+  variant: SchemaVariant!
+  "1, 2, … per API."
+  number: Int!
+  publishedAt: DateTime!
+  "The API as clients see it; null when no service offered it."
+  apiSchema: String
+  "Each service's subgraph schema, by service name."
+  subgraphs: [SubgraphSchema!]!
+  "The services whose subgraph was added, removed or changed."
+  changedServices: [String!]!
+  "From the version before."
+  changes: [SchemaChange!]!
+  "Published with breaking changes, accepted on purpose."
+  acceptedBreaking: Boolean!
+  "The check that published it."
+  checkId: ID!
+}
+
+type SchemaVersionConnection {
+  nodes: [SchemaVersion!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"Why a candidate was checked: the platform composing what runs, or a service about to be deployed."
+enum SchemaCheckKind {
+  COMPOSE
+  DEPLOY
+}
+
+"""
+What a check decided: PASSED (nothing breaking), REFUSED (a breaking change, or a known operation
+broken; nothing went live), ACCEPTED (breaking, published on purpose).
+"""
+enum SchemaCheckOutcome {
+  PASSED
+  REFUSED
+  ACCEPTED
+}
+
+"A known operation (an MCP tool, a registered public operation) the live API answers and the candidate would not."
+type BrokenSchemaOperation {
+  variant: SchemaVariant!
+  "The file it is in, for example mcp-tools/media.graphql."
+  source: String!
+  "The operation's name; null for an anonymous one."
+  name: String
+  "Why the candidate would not answer it."
+  message: String!
+}
+
+"A candidate checked against the live APIs: what it would change, and what was decided."
+type SchemaCheck {
+  id: ID!
+  kind: SchemaCheckKind!
+  "The service a DEPLOY check was for."
+  service: String
+  checkedAt: DateTime!
+  outcome: SchemaCheckOutcome!
+  "The services whose subgraph differs from the live one."
+  changedServices: [String!]!
+  changes: [SchemaChange!]!
+  brokenOperations: [BrokenSchemaOperation!]!
+  "The versions it published: none when refused, when nothing changed, or for a DEPLOY check."
+  published: [SchemaVersion!]!
+}
+
+type SchemaCheckConnection {
+  nodes: [SchemaCheck!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type PageInfo @shareable {
+  hasNextPage: Boolean!
+  endCursor: String
+}
+
+type Query {
+  "One API's published versions, newest first: the first is the live one."
+  schemaVersions(variant: SchemaVariant!, first: Int = 20, after: String): SchemaVersionConnection!
+  "Every check, newest first, refused ones included."
+  schemaChecks(first: Int = 20, after: String): SchemaCheckConnection!
+}
