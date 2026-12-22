@@ -89,25 +89,35 @@ It answers `200` with the check, whatever its outcome:
 `schemaVersions(variant, first, after)` and `schemaChecks(first, after)` on its admin subgraph,
 newest first: the history, read only, through gateway-admin. Nothing there can check or publish.
 
-## Running it
-
-personal-hub runs it from the pinned image (`tkotosz/personal-hub-schemas:<VERSION>`):
+## Checking it
 
 ```sh
 make test       # Behat and PHPUnit, against a PostgreSQL of its own (no platform needed)
 make lint       # PHPStan (level max, the layers) and PHPCS
-make image      # the release image, as the image workflow publishes it
-make dev        # this checkout's build in personal-hub's running platform; make dev-stop goes back
 make down       # stop the standalone PostgreSQL
 ```
 
-A release: bump `VERSION` in the `Makefile`, tag `vVERSION` and push; the image workflow
-publishes the image; then the pin in personal-hub's `compose.yaml` (Dependabot opens it).
+## The image
+
+`tkotosz/personal-hub-schemas:X.Y.Z`, published by the release `vX.Y.Z`. HTTP on port 8080: `/graphql/admin`, `/checks`, `/live`, `/health`, `/metrics`.
+
+| Setting | What it is |
+|---|---|
+| `DATABASE_URL` | PostgreSQL, `postgresql://user:password@host:5432/database` |
+| `SERVICE_TOKEN_SECRET` | What the callers' identity tokens are checked with |
+| `OTEL_*` | OpenTelemetry's own settings; off without `OTEL_PHP_AUTOLOAD_ENABLED=true` |
+
+| Command | When |
+|---|---|
+| (the image's own) | The HTTP server |
+| `vendor/bin/turnout db:migrate` | Once before each new version starts |
+
+It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `schemas-traces` on the hub.
 
 ## Failed runs
 
 A run where a step threw is kept as a file in `var/traces/`, on the volume `schemas-traces`
-(personal-hub's `compose.yaml`), without values. The log line of a step that threw names its run
+(personal-hub's `services/schemas.yaml`), without values. The log line of a step that threw names its run
 (`runId`); personal-hub's `bin/run-fetch schemas <run id>` copies it from the server, and
 `vendor/bin/turnout run <run id> --traces ../personal-hub/var/runs/schemas` shows it.
 

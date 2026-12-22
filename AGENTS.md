@@ -1,12 +1,19 @@
 # schemas: personal-hub's schema registry, built with Turnout
 
 See `README.md` for what it does, how it is laid out, run and checked. It is a **platform
-service**: personal-hub's core `compose.yaml` runs it from a pinned image
-(`tkotosz/personal-hub-schemas:<VERSION>`), `bin/platform-services` gives it its database and the
-token secret; it has no deploy of its own. It meets personal-hub's service contract
-(`../personal-hub/docs/architecture.md`, section 7, and `contract/`); `make contract-verify` in
+service** that personal-hub runs. It meets personal-hub's service contract
+(its `docs/architecture.md`, section 7, and `contract/`); `make contract-verify` in
 personal-hub checks it. `make test` and `make lint` run in containers on their own (a PostgreSQL of
-its own, ports 59400-59499); `make dev` swaps this checkout into the running platform.
+its own, ports 59400-59499).
+
+**This repository builds a Docker image and knows nothing of where or how it runs.** What the image accepts is
+in the README ("The image"): keep it in step with the code. Which version runs, with which settings,
+containers, labels and volumes, is decided in personal-hub (`services/schemas.yaml`), and so is running this
+checkout on the local hub (there: `make dev service=schemas`).
+
+**A release** is a GitHub release `vX.Y.Z` on `main` (`gh release create v1.2.3 --generate-notes`): it runs the
+checks and publishes `tkotosz/personal-hub-schemas:X.Y.Z`, once; the tag is the only version. Its notes say
+when a release needs a new setting, container or event label, which then changes in personal-hub with the version.
 
 - What it decides is the feature's (`features/check_a_candidate.feature`): a candidate with a
   breaking change, or one that breaks a known operation, is refused unless breaking changes are
@@ -19,14 +26,14 @@ its own, ports 59400-59499); `make dev` swaps this checkout into the running pla
   `GET /live`, the owner's token only, `Callers`). Nothing through the gateways can publish.
 - The service publishes and consumes no events and has no tools for Claude: no worker, no
   outbox, no broker connection. A change that needs events takes them from the service template
-  (`../personal-hub-turnout-starter`) on purpose; tools come with the admin app's screens.
+  (`personal-hub-turnout-starter`) on purpose; tools come with the admin app's screens.
 - Runs: the runs where a step threw are kept in `var/traces/` (`Traces`: no values, 200 a
   pipeline), a named volume in production (`schemas-traces`); every run and stage is a span
   (`Spans`, the container's `Observer`), nested in the request's span; the kernel's log line for a
   step that threw carries `runId` beside `traceId`. The tests keep no runs (`TestContainer`:
   `Traces => null`).
 - The labels describe the service to the platform (personal-hub `contract/labels.md`); they are in
-  personal-hub's `compose.yaml`, as for every platform service.
+  personal-hub's `services/schemas.yaml`.
 
 - Layers: `src/Domain/` (the model, the interfaces of what it needs), `src/Application/<UseCase>/`
   (a use case: a command in, a domain result or domain errors out; `Data/`, `Component/`,
